@@ -30,6 +30,9 @@ RUN apt-get update \
  && useradd --create-home --shell /bin/false --uid 10001 cpmcp
 
 # Python deps
+# mcp is mcp-proxy's SDK dependency. Newer releases removed streamablehttp_client,
+# which mcp-proxy 0.11.0 imports, so keep it bounded (and in sync with pyproject.toml).
+# The --help call fails the build if mcp-proxy can't be imported.
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --no-cache-dir \
       'fastapi>=0.115' \
@@ -45,7 +48,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
       'httpx>=0.27' \
       'anyio>=4' \
       'itsdangerous>=2.2' \
-      'mcp-proxy==0.11.0'
+      'mcp-proxy==0.11.0' \
+      'mcp<2' \
+ && mcp-proxy --help > /dev/null
 
 # Install CP MCP server packages globally so npx can launch them without network at runtime.
 # Use || true on each to tolerate any package that isn't published under the expected name yet.

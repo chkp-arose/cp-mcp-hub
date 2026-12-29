@@ -237,6 +237,11 @@ class Orchestrator:
             self._proxy_state = "running"
             self._proxy_started_at = time.time()
             self._running_servers = set(self._known_server_ids)
+        elif not proc.running:
+            # Crashed during startup. _await_exit records the failure and retries.
+            log.error("mcp-proxy exited during startup rc=%s", proc.returncode)
+            self._proxy_state = "failed"
+            self._running_servers = set()
         else:
             log.warning("mcp-proxy did not become ready in time; continuing anyway")
             self._proxy_state = "running"
@@ -249,6 +254,8 @@ class Orchestrator:
         deadline = time.time() + timeout
         url = f"http://127.0.0.1:{self.settings.MCP_PROXY_PORT}/status"
         while time.time() < deadline:
+            if self._proc is None or not self._proc.running:
+                return False
             try:
                 r = await self._http.get(url, timeout=2.0)
                 if r.status_code < 500:
@@ -283,7 +290,9 @@ class Orchestrator:
     async def _await_exit(self) -> None:
         assert self._proc is not None
         rc = await self._proc.wait()
-        self._proxy_state = "stopped"
+        # Don't mask a startup crash already reported by _start_proxy.
+        if self._proxy_state != "failed":
+            self._proxy_state = "stopped"
         self._proxy_started_at = None
         # If we asked for this stop (config reload, restart button, etc.),
         # don't treat it as a failure. Otherwise we'd record a failure for
